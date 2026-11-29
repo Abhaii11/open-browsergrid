@@ -143,6 +143,28 @@ export function getOpenApiSpec(port: number): object {
           },
         },
       },
+      '/ready': {
+        get: {
+          tags: ['health'],
+          summary: 'Kubernetes readiness probe',
+          responses: {
+            '200': { description: 'Ready to accept sessions' },
+            '503': { description: 'Shutting down' },
+          },
+        },
+      },
+      '/metrics': {
+        get: {
+          tags: ['health'],
+          summary: 'Prometheus metrics in text exposition format',
+          responses: {
+            '200': {
+              description: 'Prometheus metrics',
+              content: { 'text/plain': { schema: { type: 'string' } } },
+            },
+          },
+        },
+      },
       '/openapi.json': {
         get: {
           tags: ['health'],
@@ -289,6 +311,42 @@ export function getOpenApiSpec(port: number): object {
             },
             '503': {
               description: 'Session not ready',
+              content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
+            },
+          },
+        },
+      },
+      '/api/sessions/{id}/har': {
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        get: {
+          tags: ['sessions'],
+          summary: 'Download HAR 1.2 archive of session network traffic',
+          security: [{ bearerAuth: [] }, { apiKeyHeader: [] }],
+          responses: {
+            '200': {
+              description: 'HAR 1.2 JSON',
+              content: { 'application/json': { schema: { type: 'object' } } },
+            },
+            '404': {
+              description: 'Session not found',
+              content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
+            },
+          },
+        },
+      },
+      '/api/sessions/{id}/recording': {
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        get: {
+          tags: ['sessions'],
+          summary: 'Get recorded screencast frames for a session',
+          security: [{ bearerAuth: [] }, { apiKeyHeader: [] }],
+          responses: {
+            '200': {
+              description: 'Recorded frames JSON',
+              content: { 'application/json': { schema: { type: 'object' } } },
+            },
+            '404': {
+              description: 'Session not found',
               content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
             },
           },

@@ -8,6 +8,7 @@ import {
   InvalidSessionIdError,
   type GridConfig,
   type ProfileSummary,
+  type ProxyConfig,
   type ResolvedGridConfig,
 } from './types.js';
 
@@ -163,7 +164,8 @@ export function findBrowserExecutable(customPath?: string): string {
 
 export function buildLaunchArgs(
   userDataDir: string,
-  config: Pick<GridConfig, 'headless' | 'stealth'>
+  config: Pick<GridConfig, 'headless' | 'stealth'>,
+  proxy?: ProxyConfig
 ): string[] {
   const args = [
     `--user-data-dir=${userDataDir}`,
@@ -196,6 +198,13 @@ export function buildLaunchArgs(
     args.push(...STEALTH_LAUNCH_FLAGS);
   } else {
     args.push('--disable-gpu');
+  }
+
+  if (proxy) {
+    args.push(`--proxy-server=${proxy.server}`);
+    if (proxy.bypass) {
+      args.push(`--proxy-bypass-list=${proxy.bypass}`);
+    }
   }
 
   args.push('about:blank');
@@ -294,21 +303,23 @@ export interface LaunchResult {
 export type SessionLauncher = (
   sessionId: string,
   config: ResolvedGridConfig,
-  profileId?: string
+  profileId?: string,
+  proxy?: ProxyConfig
 ) => Promise<LaunchResult>;
 
 export async function launchBrowserSession(
   sessionId: string,
   config: ResolvedGridConfig,
   logger?: Logger,
-  profileId?: string
+  profileId?: string,
+  proxy?: ProxyConfig
 ): Promise<LaunchResult> {
   validateSessionId(sessionId);
   const executable = findBrowserExecutable(config.executablePath);
   const { userDataDir, persistent } = resolveSessionUserDataDir(sessionId, config, profileId);
   await fs.promises.mkdir(userDataDir, { recursive: true });
 
-  const args = buildLaunchArgs(userDataDir, config);
+  const args = buildLaunchArgs(userDataDir, config, proxy);
 
   return new Promise<LaunchResult>((resolve, reject) => {
     const child = spawn(executable, args, {
