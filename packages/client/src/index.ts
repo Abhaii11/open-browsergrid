@@ -30,6 +30,13 @@ export interface StealthOptions {
   seed?: number;
 }
 
+export interface ProxyConfig {
+  server: string;
+  username?: string;
+  password?: string;
+  bypass?: string;
+}
+
 export interface CreateSessionOptions {
   /** Named session ID (1–64 chars matching [a-zA-Z0-9_-]). Auto-generated if omitted. */
   id?: string;
@@ -41,6 +48,12 @@ export interface CreateSessionOptions {
   metadata?: Record<string, string>;
   /** Stealth/fingerprint options. */
   stealth?: StealthOptions;
+  /** Optional per-session HTTP/SOCKS5 proxy URL or config. */
+  proxy?: string | ProxyConfig;
+  /** Record screencast frames for replay. */
+  record?: boolean;
+  /** Record network traffic for HAR export (default true). */
+  recordHar?: boolean;
 }
 
 export interface SessionResult {
@@ -298,6 +311,24 @@ export class BrowserGridClient {
       `/api/sessions/${encodeURIComponent(sessionId)}/execute`,
       options
     );
+  }
+
+  /** Download the HAR 1.2 network archive recorded for a session. */
+  async har(sessionId: string): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>(
+      'GET',
+      `/api/sessions/${encodeURIComponent(sessionId)}/har`
+    );
+  }
+
+  /** Retrieve recorded screencast frames for a session. */
+  async recording(sessionId: string): Promise<{
+    sessionId: string;
+    recording: boolean;
+    frameCount: number;
+    frames: Array<{ timestamp: number; data: string }>;
+  }> {
+    return this.request('GET', `/api/sessions/${encodeURIComponent(sessionId)}/recording`);
   }
 
   // ── Profiles ────────────────────────────────────────────────────────────────

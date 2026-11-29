@@ -1,17 +1,26 @@
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer } from 'ws';
+import {
+  authenticateToken,
+  extractBearerToken,
+  hasAuthConfigured,
+  TokenBucketRateLimiter,
+} from './auth.js';
 import { getDebuggerUrl, sendCdpCommand } from './cdpClient.js';
 import { resolveGridConfig } from './config.js';
 import { getDashboardHtml } from './dashboard.js';
 import { createLogger, type Logger } from './logger.js';
 import { getOpenApiSpec } from './openapi.js';
+import { normalizeProxyConfig } from './proxy.js';
 import { SessionManager, type SessionManagerDeps } from './sessionManager.js';
 import {
   InvalidSessionIdError,
   ProfileInUseError,
   QueueFullError,
   QueueTimeoutError,
+  TenantSessionLimitError,
+  type AuthIdentity,
   type CreateSessionOptions,
   type GridConfig,
   type StealthOptions,
@@ -143,6 +152,43 @@ function parseSessionOptionsFromBody(body: Record<string, unknown>): CreateSessi
     options.stealthOptions = parseStealthOptionsFromBody(body.stealth);
   }
 
+  if (body.proxy !== undefined) {
+    try {
+      if (typeof body.proxy === 'string') {
+        options.proxy = normalizeProxyConfig(body.proxy);
+      } else if (body.proxy && typeof body.proxy === 'object' && !Array.isArray(body.proxy)) {
+        const p = body.proxy as Record<string, unknown>;
+        if (typeof p.server !== 'string') {
+          throw new BadRequestError('Field "proxy.server" must be a string');
+        }
+        options.proxy = normalizeProxyConfig({
+          server: p.server,
+          username: typeof p.username === 'string' ? p.username : undefined,
+          password: typeof p.password === 'string' ? p.password : undefined,
+          bypass: typeof p.bypass === 'string' ? p.bypass : undefined,
+        });
+      } else {
+        throw new BadRequestError('Field "proxy" must be a URL string or proxy config object');
+      }
+    } catch (err) {
+      throw new BadRequestError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  if (body.record !== undefined) {
+    if (typeof body.record !== 'boolean') {
+      throw new BadRequestError('Field "record" must be a boolean');
+    }
+    options.record = body.record;
+  }
+
+  if (body.recordHar !== undefined) {
+    if (typeof body.recordHar !== 'boolean') {
+      throw new BadRequestError('Field "recordHar" must be a boolean');
+    }
+    options.recordHar = body.recordHar;
+  }
+
   if (body.metadata !== undefined) {
     if (!body.metadata || typeof body.metadata !== 'object' || Array.isArray(body.metadata)) {
       throw new BadRequestError('Field "metadata" must be a key-value object');
@@ -254,6 +300,7 @@ export function createGridServer(userConfig: GridConfig, deps: GridServerDeps = 
     });
 
   let boundPort = config.port;
+  const rateLimiter = new TokenBucketRateLimiter();
 
   const server = http.createServer(async (req, res) => {
     const parsed = parseRequestUrl(req.url);
@@ -269,12 +316,30 @@ export function createGridServer(userConfig: GridConfig, deps: GridServerDeps = 
       return;
     }
 
-    if (config.apiKey && pathname.startsWith('/api')) {
-      const authHeader = req.headers['authorization'] || req.headers['x-api-key'];
-      const token = typeof authHeader === 'string' ? authHeader.replace(/^Bearer\s+/, '') : '';
-      if (token !== config.apiKey) {
+    let authIdentity: AuthIdentity = {
+      tenantId: 'public',
+      method: 'public',
+      rateLimitPerMin: config.rateLimitPerMin || undefined,
+    };
+
+    if (pathname.startsWith('/api')) {
+      const token = extractBearerToken(req.headers);
+      const verified = authenticateToken(token, config);
+      if (!verified) {
         sendJson(res, 401, { error: 'Unauthorized: Invalid API key' });
         return;
+      }
+      authIdentity = verified;
+
+      if (authIdentity.rateLimitPerMin) {
+        const rateResult = rateLimiter.consume(authIdentity.tenantId, authIdentity.rateLimitPerMin);
+        if (!rateResult.allowed) {
+          res.setHeader('Retry-After', String(rateResult.retryAfterSeconds));
+          sendJson(res, 429, {
+            error: `Rate limit exceeded. Retry after ${rateResult.retryAfterSeconds}s`,
+          });
+          return;
+        }
       }
     }
 
@@ -301,6 +366,21 @@ export function createGridServer(userConfig: GridConfig, deps: GridServerDeps = 
       return;
     }
 
+    if (pathname === '/ready' && req.method === 'GET') {
+      if (sessionManager.isShuttingDown()) {
+        sendJson(res, 503, { status: 'shutting_down' });
+        return;
+      }
+      sendJson(res, 200, { status: 'ready', ...sessionManager.getStats() });
+      return;
+    }
+
+    if (pathname === '/metrics' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8' });
+      res.end(sessionManager.renderPrometheusMetrics());
+      return;
+    }
+
     if (pathname === '/api/sessions' && req.method === 'GET') {
       sendJson(res, 200, sessionManager.getSummaries());
       return;
@@ -310,7 +390,8 @@ export function createGridServer(userConfig: GridConfig, deps: GridServerDeps = 
       try {
         const body = await readJsonBody(req);
         const options = parseSessionOptionsFromBody(body);
-        const session = await sessionManager.createSession(options);
+        options.ownerId = authIdentity.tenantId;
+        const session = await sessionManager.createSession(options, authIdentity.maxSessions);
         sendJson(res, 201, {
           id: session.id,
           profileId: session.profileId,
@@ -320,6 +401,8 @@ export function createGridServer(userConfig: GridConfig, deps: GridServerDeps = 
           createdAt: session.createdAt,
           timeoutMs: session.timeoutMs,
           metadata: session.metadata,
+          proxy: session.proxy ? { server: session.proxy.server } : undefined,
+          record: Boolean(session.record),
           stealth: session.stealthProfile
             ? {
                 preset: session.stealthProfile.preset,
@@ -335,7 +418,7 @@ export function createGridServer(userConfig: GridConfig, deps: GridServerDeps = 
           sendJson(res, 400, { error: message });
         } else if (err instanceof ProfileInUseError) {
           sendJson(res, 409, { error: message });
-        } else if (err instanceof QueueFullError) {
+        } else if (err instanceof QueueFullError || err instanceof TenantSessionLimitError) {
           sendJson(res, 429, { error: message });
         } else if (err instanceof QueueTimeoutError) {
           sendJson(res, 503, { error: message });
@@ -436,6 +519,42 @@ export function createGridServer(userConfig: GridConfig, deps: GridServerDeps = 
         return;
       }
 
+      // GET /api/sessions/:id/har — download HAR 1.2 network archive
+      if (subpath === '/har' && req.method === 'GET') {
+        const session = sessionManager.getSession(sessionId);
+        if (!session) {
+          sendJson(res, 404, { error: `Session ${sessionId} not found` });
+          return;
+        }
+        if (!session.harRecorder) {
+          sendJson(res, 400, { error: `HAR recording is disabled for session ${sessionId}` });
+          return;
+        }
+        res.writeHead(200, {
+          'Content-Type': 'application/json',
+          'Content-Disposition': `attachment; filename="session-${sessionId}.har"`,
+        });
+        res.end(JSON.stringify(session.harRecorder.toHar(), null, 2));
+        return;
+      }
+
+      // GET /api/sessions/:id/recording — return captured screencast frames
+      if (subpath === '/recording' && req.method === 'GET') {
+        const session = sessionManager.getSession(sessionId);
+        if (!session) {
+          sendJson(res, 404, { error: `Session ${sessionId} not found` });
+          return;
+        }
+        const frames = session.recordedFrames ?? [];
+        sendJson(res, 200, {
+          sessionId: session.id,
+          recording: Boolean(session.record),
+          frameCount: frames.length,
+          frames,
+        });
+        return;
+      }
+
       // GET /api/sessions/:id
       if (!subpath && req.method === 'GET') {
         const summary = sessionManager.getSessionSummary(sessionId);
@@ -500,12 +619,11 @@ export function createGridServer(userConfig: GridConfig, deps: GridServerDeps = 
     const parsed = parseRequestUrl(req.url);
     const pathname = parsed.pathname || '';
 
-    if (config.apiKey) {
-      const authHeader = req.headers['authorization'] || req.headers['x-api-key'];
+    if (hasAuthConfigured(config)) {
       const queryKey = parsed.searchParams.get('token') || parsed.searchParams.get('apiKey');
-      const token =
-        (typeof authHeader === 'string' ? authHeader.replace(/^Bearer\s+/, '') : '') || queryKey;
-      if (token !== config.apiKey) {
+      const token = extractBearerToken(req.headers, queryKey);
+      const identity = authenticateToken(token, config);
+      if (!identity) {
         socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
         socket.destroy();
         return;

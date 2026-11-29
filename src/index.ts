@@ -8,6 +8,10 @@ import type { GridConfig } from './types.js';
 
 export * from './types.js';
 export * from './config.js';
+export * from './auth.js';
+export * from './proxy.js';
+export * from './har.js';
+export * from './metrics.js';
 export * from './logger.js';
 export * from './server.js';
 export * from './sessionManager.js';
