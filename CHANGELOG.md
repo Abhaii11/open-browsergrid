@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Documentation site under `docs/` (`getting-started.md`, `configuration.md`, `api-reference.md`, `deployment.md`, `integrations.md`, `faq.md`), launch kit (`docs/launch/`), and Puppeteer / Crawl4AI / Stagehand examples in `examples/`
+- Per-session HTTP/SOCKS5 proxy configuration and rotating `ProxyPool` (`round-robin` / `random`) with upstream CDP `Fetch.authRequired` credential handling
+- `GET /api/sessions/:id/har` HAR 1.2 network traffic export via CDP `Network.*` interception (`src/har.ts`)
+- `GET /api/sessions/:id/recording` screencast frame recording (`record`, `AUTO_RECORD`)
+- Multi-tenant `API_KEYS` with per-key session limits, HS256 JWT verification (`JWT_SECRET`), and token-bucket rate limiting (`src/auth.ts`)
+- Prometheus `/metrics` endpoint (`src/metrics.ts`), `/ready` Kubernetes readiness probe, Helm chart (`deploy/helm/`), raw Kubernetes manifests (`deploy/k8s/`), and Grafana dashboard (`deploy/grafana/dashboard.json`)
+- `GET /api/sessions/:id/screenshot`, `POST /api/sessions/:id/execute`, `GET /openapi.json` OpenAPI 3.1 spec, CLI subcommands (`status`, `screenshot`, `logs`), dashboard light/dark toggle & mobile responsive layout, and `@open-browsergrid/client` SDK (`packages/client/`)
 - OpenSSF Scorecard GitHub Action workflow (`scorecard.yml`), CodeQL SAST workflow (`codeql.yml`), and Dependabot automation (`dependabot.yml`) for `npm`, `github-actions`, and `docker`
 - Immutable SHA pinning for all GitHub Actions workflows and multi-arch `Dockerfile` base image digest, plus OpenSSF Scorecard and CodeQL badges in `README.md`
 - Advanced stealth profile engine (`resolveStealthProfile`, `buildStealthScript`) with per-session WebGL vendor/renderer spoofing, seeded Canvas LSB & AudioContext fingerprint jitter, Client Hints/User-Agent CDP override, and timezone/locale consistency
