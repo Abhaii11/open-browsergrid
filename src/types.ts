@@ -4,6 +4,48 @@ import type { WebSocket } from 'ws';
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'silent';
 export type LogFormat = 'json' | 'pretty';
 export type StealthPreset = 'auto' | 'macos' | 'windows' | 'linux';
+export type ProxyRotationMode = 'round-robin' | 'random';
+
+export interface ProxyConfig {
+  /** Proxy URL without credentials for Chromium --proxy-server, e.g. http://127.0.0.1:8080 or socks5://127.0.0.1:1080 */
+  server: string;
+  username?: string;
+  password?: string;
+  bypass?: string;
+}
+
+export interface ApiKeyConfig {
+  key: string;
+  name?: string;
+  maxSessions?: number;
+  rateLimitPerMin?: number;
+}
+
+export interface AuthIdentity {
+  tenantId: string;
+  method: 'api-key' | 'jwt' | 'public';
+  maxSessions?: number;
+  rateLimitPerMin?: number;
+}
+
+export interface RecordedFrame {
+  timestamp: number;
+  data: string;
+}
+
+export interface HarLog {
+  log: {
+    version: '1.2';
+    creator: { name: string; version: string };
+    entries: Array<Record<string, unknown>>;
+  };
+}
+
+export interface HarRecorderLike {
+  handleCdpEvent(method: string, params: Record<string, unknown>): void;
+  toHar(): HarLog;
+  entryCount(): number;
+}
 
 export interface StealthOptions {
   preset?: StealthPreset;
@@ -58,6 +100,13 @@ export interface GridConfig {
   watchdogIntervalMs?: number;
   logLevel?: LogLevel;
   logFormat?: LogFormat;
+  apiKeys?: ApiKeyConfig[];
+  jwtSecret?: string;
+  rateLimitPerMin?: number;
+  proxyPool?: string[];
+  proxyRotation?: ProxyRotationMode;
+  autoRecord?: boolean;
+  recordHar?: boolean;
 }
 
 export interface ResolvedGridConfig extends GridConfig {
@@ -69,6 +118,12 @@ export interface ResolvedGridConfig extends GridConfig {
   watchdogIntervalMs: number;
   logLevel: LogLevel;
   logFormat: LogFormat;
+  apiKeys: ApiKeyConfig[];
+  rateLimitPerMin: number;
+  proxyPool: string[];
+  proxyRotation: ProxyRotationMode;
+  autoRecord: boolean;
+  recordHar: boolean;
 }
 
 export interface CreateSessionOptions {
@@ -77,6 +132,10 @@ export interface CreateSessionOptions {
   metadata?: Record<string, string>;
   timeoutMs?: number;
   stealthOptions?: StealthOptions;
+  proxy?: ProxyConfig | string;
+  record?: boolean;
+  recordHar?: boolean;
+  ownerId?: string;
 }
 
 export interface BrowserSession {
@@ -99,6 +158,11 @@ export interface BrowserSession {
   url?: string;
   title?: string;
   memoryMb?: number;
+  proxy?: ProxyConfig;
+  ownerId?: string;
+  record?: boolean;
+  recordedFrames?: RecordedFrame[];
+  harRecorder?: HarRecorderLike;
   status: 'launching' | 'ready' | 'active' | 'closing' | 'closed';
   metrics: {
     messagesProxied: number;
@@ -174,5 +238,12 @@ export class QueueTimeoutError extends Error {
         : `Max concurrent sessions limit reached (${maxSessions})`
     );
     this.name = 'QueueTimeoutError';
+  }
+}
+
+export class TenantSessionLimitError extends Error {
+  constructor(tenantId: string, maxSessions: number) {
+    super(`Tenant "${tenantId}" reached its concurrent session limit (${maxSessions})`);
+    this.name = 'TenantSessionLimitError';
   }
 }
