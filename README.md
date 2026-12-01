@@ -19,6 +19,7 @@
 </p>
 
 [Quickstart](#-quickstart) •
+[Docs](docs/index.md) •
 [Features](#-features) •
 [Feature Comparison](#-comparison) •
 [Connect Examples](#-connect-examples) •
@@ -183,6 +184,13 @@ await browser.close();
 | `STEALTH` | `true` | Enable anti-detection flags and runtime patches |
 | `HEADLESS` | `true` | Run Chromium in headless mode |
 | `API_KEY` | *(None)* | Optional Bearer token / API key to require for connections |
+| `API_KEYS` | `[]` | JSON array of `{ key, name?, maxSessions?, rateLimitPerMin? }` for multi-tenancy |
+| `JWT_SECRET` | *(None)* | HS256 secret for stateless JWT auth (`sub`, `maxSessions`, `rateLimitPerMin`, `exp`) |
+| `RATE_LIMIT_PER_MIN` | `0` | Default token-bucket rate limit per tenant/minute (`0` disables) |
+| `PROXY_POOL` | `[]` | Comma-separated proxy URLs for rotation (`round-robin` or `random`) |
+| `PROXY_ROTATION` | `round-robin` | Proxy pool rotation strategy (`round-robin` \| `random`) |
+| `AUTO_RECORD` | `false` | Capture screencast frames automatically for `/api/sessions/:id/recording` |
+| `RECORD_HAR` | `true` | Capture `Network.*` CDP events for `/api/sessions/:id/har` |
 | `CHROME_PATH` | *(Auto)* | Custom path to Chromium / Google Chrome binary |
 | `PROFILES_DIR` | *(Temp dir)* | Persistent browser profiles directory (`profileId`) |
 
@@ -194,10 +202,11 @@ await browser.close();
 - [x] Bidirectional CDP WebSocket Proxy
 - [x] Anti-detection stealth evasion injection (WebGL, Canvas, AudioContext, Client Hints, timezone/locale)
 - [x] Persistent browser profiles (`profileId`) & profile management API
-- [x] Live web dashboard with real-time screencast canvas
+- [x] Live web dashboard with real-time screencast canvas, light/dark toggle & mobile layout
+- [x] REST API (`/api/sessions/:id/screenshot`, `/execute`, `/har`, `/recording`, `/openapi.json`), CLI (`status`, `screenshot`, `logs`), & `@open-browsergrid/client` SDK
+- [x] Multi-tenant API keys, HS256 JWT auth, token-bucket rate limiting, & proxy rotation with upstream auth
+- [x] Prometheus `/metrics`, Kubernetes `/ready` probe, Helm chart (`deploy/helm/`), & Grafana dashboard (`deploy/grafana/`)
 - [x] Docker & Docker Compose setup
-- [ ] Session video recording to WebM / MP4
-- [ ] Built-in proxy rotator (Residential & HTTP proxies)
 - [ ] Token-efficient DOM accessibility tree extractor for LLMs
 
 ---

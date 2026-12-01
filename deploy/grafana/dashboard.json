@@ -1,0 +1,75 @@
+{
+  "title": "OpenBrowserGrid Overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Active Sessions",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [{ "expr": "browsergrid_active_sessions", "legendFormat": "Active" }]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Queued Requests",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "targets": [{ "expr": "browsergrid_queued_requests", "legendFormat": "Queued" }]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Sessions Created (Total)",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "targets": [{ "expr": "browsergrid_sessions_created_total", "legendFormat": "Created" }]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Max Session Capacity",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "targets": [{ "expr": "browsergrid_max_sessions", "legendFormat": "Max" }]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Session Pool & Queue Over Time",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "targets": [
+        { "expr": "browsergrid_active_sessions", "legendFormat": "Active" },
+        { "expr": "browsergrid_launching_sessions", "legendFormat": "Launching" },
+        { "expr": "browsergrid_queued_requests", "legendFormat": "Queued" }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "CDP Messages / sec",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "targets": [
+        { "expr": "rate(browsergrid_cdp_messages_total[1m])", "legendFormat": "CDP msgs/s" }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Session Memory RSS (MB)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "targets": [{ "expr": "browsergrid_session_memory_mb", "legendFormat": "{{session_id}}" }]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "p95 Session Duration (s)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(browsergrid_session_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p95"
+        }
+      ]
+    }
+  ]
+}

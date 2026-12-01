@@ -1,0 +1,40 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/abhaii11/open-browsergrid
+  tag: latest
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 3000
+
+config:
+  maxSessions: 10
+  queueTimeoutMs: 15000
+  maxQueueSize: 25
+  logFormat: json
+  logLevel: info
+  proxyRotation: round-robin
+  autoRecord: false
+  recordHar: true
+
+persistence:
+  enabled: true
+  size: 5Gi
+  storageClass: ''
+  mountPath: /data/profiles
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 75
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi
+  limits:
+    cpu: '2'
+    memory: 4Gi

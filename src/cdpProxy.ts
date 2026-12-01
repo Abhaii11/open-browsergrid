@@ -267,6 +267,13 @@ export function setupCdpProxy(
             session.metrics.framesReceived++;
             const { data: frameData, sessionId: frameSessionId } = msg.params;
             session.latestScreenshot = frameData;
+            if (session.record) {
+              session.recordedFrames ??= [];
+              if (session.recordedFrames.length >= 1000) {
+                session.recordedFrames.shift();
+              }
+              session.recordedFrames.push({ timestamp: Date.now(), data: frameData });
+            }
             callbacks.onFrameUpdate?.(session.id, frameData);
 
             sendInternalCommand(
@@ -280,8 +287,66 @@ export function setupCdpProxy(
             }
           }
 
+          if (
+            session.harRecorder &&
+            typeof msg.method === 'string' &&
+            msg.method.startsWith('Network.') &&
+            msg.params
+          ) {
+            session.harRecorder.handleCdpEvent(msg.method, msg.params as Record<string, unknown>);
+          }
+
+          if (msg.method === 'Fetch.authRequired' && msg.params?.requestId) {
+            const requestId = msg.params.requestId as string;
+            const authChallenge = msg.params.authChallenge as { source?: string } | undefined;
+            if (
+              session.proxy?.username &&
+              (!authChallenge?.source || authChallenge.source === 'Proxy')
+            ) {
+              sendInternalCommand(
+                'Fetch.continueWithAuth',
+                {
+                  requestId,
+                  authChallengeResponse: {
+                    response: 'ProvideCredentials',
+                    username: session.proxy.username,
+                    password: session.proxy.password ?? '',
+                  },
+                },
+                msg.sessionId
+              );
+            } else {
+              sendInternalCommand(
+                'Fetch.continueWithAuth',
+                {
+                  requestId,
+                  authChallengeResponse: { response: 'Default' },
+                },
+                msg.sessionId
+              );
+            }
+            return;
+          }
+
+          if (msg.method === 'Fetch.requestPaused' && msg.params?.requestId) {
+            sendInternalCommand(
+              'Fetch.continueRequest',
+              { requestId: msg.params.requestId as string },
+              msg.sessionId
+            );
+            return;
+          }
+
           if (msg.method === 'Target.attachedToTarget' && msg.params?.targetInfo?.type === 'page') {
             const targetSessionId = msg.params.sessionId as string;
+
+            if (session.harRecorder) {
+              sendInternalCommand('Network.enable', {}, targetSessionId);
+            }
+
+            if (session.proxy?.username) {
+              sendInternalCommand('Fetch.enable', { handleAuthRequests: true }, targetSessionId);
+            }
 
             if (config.stealth) {
               const profile = session.stealthProfile;
