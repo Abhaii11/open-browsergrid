@@ -1,0 +1,85 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-open-browsergrid
+  labels:
+    app.kubernetes.io/name: open-browsergrid
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: open-browsergrid
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: open-browsergrid
+        app.kubernetes.io/instance: {{ .Release.Name }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "{{ .Values.service.port }}"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: open-browsergrid
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          env:
+            - name: PORT
+              value: "3000"
+            - name: MAX_SESSIONS
+              value: "{{ .Values.config.maxSessions }}"
+            - name: QUEUE_TIMEOUT_MS
+              value: "{{ .Values.config.queueTimeoutMs }}"
+            - name: MAX_QUEUE_SIZE
+              value: "{{ .Values.config.maxQueueSize }}"
+            - name: LOG_FORMAT
+              value: "{{ .Values.config.logFormat }}"
+            - name: LOG_LEVEL
+              value: "{{ .Values.config.logLevel }}"
+            - name: PROXY_ROTATION
+              value: "{{ .Values.config.proxyRotation }}"
+            - name: AUTO_RECORD
+              value: "{{ .Values.config.autoRecord }}"
+            - name: RECORD_HAR
+              value: "{{ .Values.config.recordHar }}"
+            - name: PROFILES_DIR
+              value: "{{ .Values.persistence.mountPath }}"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: dshm
+              mountPath: /dev/shm
+            {{- if .Values.persistence.enabled }}
+            - name: profiles
+              mountPath: {{ .Values.persistence.mountPath }}
+            {{- end }}
+      volumes:
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 2Gi
+        {{- if .Values.persistence.enabled }}
+        - name: profiles
+          persistentVolumeClaim:
+            claimName: {{ .Release.Name }}-profiles
+        {{- end }}

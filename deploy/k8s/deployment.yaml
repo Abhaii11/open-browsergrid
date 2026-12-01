@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: open-browsergrid
+  labels:
+    app: open-browsergrid
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: open-browsergrid
+  template:
+    metadata:
+      labels:
+        app: open-browsergrid
+      annotations:
+        prometheus.io/scrape: 'true'
+        prometheus.io/port: '3000'
+        prometheus.io/path: '/metrics'
+    spec:
+      containers:
+        - name: open-browsergrid
+          image: ghcr.io/abhaii11/open-browsergrid:latest
+          ports:
+            - containerPort: 3000
+              name: http
+          env:
+            - name: PORT
+              value: '3000'
+            - name: MAX_SESSIONS
+              value: '10'
+            - name: PROFILES_DIR
+              value: /data/profiles
+            - name: LOG_FORMAT
+              value: json
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: '2'
+              memory: 4Gi
+          volumeMounts:
+            - name: profiles
+              mountPath: /data/profiles
+            - name: dshm
+              mountPath: /dev/shm
+      volumes:
+        - name: profiles
+          emptyDir: {}
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 2Gi

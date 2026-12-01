@@ -12,17 +12,22 @@ import {
 } from './browserLauncher.js';
 import { createClientMessageBuffer, setupCdpProxy } from './cdpProxy.js';
 import { resolveGridConfig } from './config.js';
+import { HarRecorder } from './har.js';
 import { createLogger, type Logger } from './logger.js';
+import { MetricsRegistry } from './metrics.js';
+import { normalizeProxyConfig, ProxyPool } from './proxy.js';
 import { resolveStealthProfile } from './stealth.js';
 import {
   ProfileInUseError,
   QueueFullError,
   QueueTimeoutError,
+  TenantSessionLimitError,
   type BrowserSession,
   type CreateSessionOptions,
   type GridConfig,
   type GridStats,
   type ProfileSummary,
+  type ProxyConfig,
   type ResolvedGridConfig,
   type SessionSummary,
 } from './types.js';
@@ -53,9 +58,12 @@ export class SessionManager {
   private dashboardSubscribers = new Set<WebSocket>();
   private watchdogTimer: NodeJS.Timeout;
   private shuttingDown = false;
+  private readonly proxyPool: ProxyPool;
+  private readonly metricsRegistry = new MetricsRegistry();
 
   constructor(config: GridConfig, deps: SessionManagerDeps = {}) {
     this.config = resolveGridConfig(config);
+    this.proxyPool = new ProxyPool(this.config.proxyPool, this.config.proxyRotation);
     this.logger =
       deps.logger ??
       createLogger({
@@ -65,14 +73,32 @@ export class SessionManager {
       });
     this.launcher =
       deps.launcher ??
-      ((id, cfg, profileId) =>
-        launchBrowserSession(id, cfg, this.logger.child({ sessionId: id }), profileId));
+      ((id, cfg, profileId, proxy) =>
+        launchBrowserSession(id, cfg, this.logger.child({ sessionId: id }), profileId, proxy));
     this.getMemoryMb = deps.getMemoryMb ?? getProcessMemoryMb;
 
     this.watchdogTimer = setInterval(() => {
       void this.runWatchdog();
     }, this.config.watchdogIntervalMs);
     this.watchdogTimer.unref();
+  }
+
+  public isShuttingDown(): boolean {
+    return this.shuttingDown;
+  }
+
+  public renderPrometheusMetrics(): string {
+    return this.metricsRegistry.renderPrometheus(this.getStats(), this.getAllSessions());
+  }
+
+  public countSessionsForOwner(ownerId: string): number {
+    let count = 0;
+    for (const s of this.sessions.values()) {
+      if (s.ownerId === ownerId && s.status !== 'closing' && s.status !== 'closed') {
+        count++;
+      }
+    }
+    return count;
   }
 
   public getStats(): GridStats {
@@ -84,7 +110,10 @@ export class SessionManager {
     };
   }
 
-  public async createSession(optionsOrId?: string | CreateSessionOptions): Promise<BrowserSession> {
+  public async createSession(
+    optionsOrId?: string | CreateSessionOptions,
+    tenantMaxSessions?: number
+  ): Promise<BrowserSession> {
     if (this.shuttingDown) {
       throw new Error('Server is shutting down');
     }
@@ -106,6 +135,15 @@ export class SessionManager {
     const inFlight = this.inFlightById.get(id);
     if (inFlight) {
       return inFlight;
+    }
+
+    if (
+      options.ownerId &&
+      typeof tenantMaxSessions === 'number' &&
+      tenantMaxSessions > 0 &&
+      this.countSessionsForOwner(options.ownerId) >= tenantMaxSessions
+    ) {
+      throw new TenantSessionLimitError(options.ownerId, tenantMaxSessions);
     }
 
     if (profileId) {
@@ -135,11 +173,15 @@ export class SessionManager {
     options: CreateSessionOptions,
     profileId?: string
   ): Promise<BrowserSession> {
+    const proxy: ProxyConfig | undefined = options.proxy
+      ? normalizeProxyConfig(options.proxy)
+      : this.proxyPool.next();
+
     await this.acquireSlot();
 
     let transferredToSession = false;
     try {
-      const launchResult = await this.launcher(id, this.config, profileId);
+      const launchResult = await this.launcher(id, this.config, profileId, proxy);
       const persistent = launchResult.persistent ?? Boolean(profileId);
       const timeoutMs =
         options.timeoutMs && options.timeoutMs >= 1000
@@ -149,6 +191,9 @@ export class SessionManager {
       const stealthProfile = this.config.stealth
         ? resolveStealthProfile(profileId || id, options.stealthOptions)
         : undefined;
+
+      const record = options.record ?? this.config.autoRecord;
+      const enableHar = options.recordHar ?? this.config.recordHar;
 
       const session: BrowserSession = {
         id,
@@ -163,6 +208,11 @@ export class SessionManager {
         wsEndpoint: launchResult.wsEndpoint,
         cdpPort: launchResult.cdpPort,
         userDataDir: launchResult.userDataDir,
+        proxy,
+        ownerId: options.ownerId,
+        record,
+        recordedFrames: record ? [] : undefined,
+        harRecorder: enableHar ? new HarRecorder() : undefined,
         status: 'ready',
         metrics: {
           messagesProxied: 0,
@@ -176,6 +226,7 @@ export class SessionManager {
       this.sessions.set(id, session);
       this.pendingLaunches = Math.max(0, this.pendingLaunches - 1);
       transferredToSession = true;
+      this.metricsRegistry.recordSessionCreated();
 
       this.logger.info('Browser session created', {
         sessionId: id,
@@ -393,6 +444,7 @@ export class SessionManager {
     await terminateProcess(session.process);
     session.status = 'closed';
     this.sessions.delete(id);
+    this.metricsRegistry.recordSessionClosed('normal', Date.now() - session.createdAt);
     if (session.profileId) {
       this.activeProfileIds.delete(session.profileId);
     }

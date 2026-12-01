@@ -2,13 +2,42 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import process from 'node:process';
 import { resolveLogFormat, resolveLogLevel } from './logger.js';
-import type { GridConfig, ResolvedGridConfig } from './types.js';
+import type { ApiKeyConfig, GridConfig, ProxyRotationMode, ResolvedGridConfig } from './types.js';
 
 function parseIntWithDefault(raw: string | undefined, fallback: number, min: number): number {
   if (!raw) return fallback;
   const parsed = Number.parseInt(raw, 10);
   if (Number.isNaN(parsed) || parsed < min) return fallback;
   return parsed;
+}
+
+function parseApiKeysEnv(raw: string | undefined): ApiKeyConfig[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is ApiKeyConfig =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof item.key === 'string' &&
+        item.key.length > 0
+    );
+  } catch {
+    return [];
+  }
+}
+
+function parseProxyPoolEnv(raw: string | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function parseProxyRotation(raw: string | undefined): ProxyRotationMode {
+  return raw === 'random' ? 'random' : 'round-robin';
 }
 
 export function resolveGridConfig(userConfig: Partial<GridConfig> = {}): ResolvedGridConfig {
@@ -25,6 +54,10 @@ export function resolveGridConfig(userConfig: Partial<GridConfig> = {}): Resolve
       userConfig.sessionTimeoutMs ??
       parseIntWithDefault(process.env.SESSION_TIMEOUT_MS, 300000, 1000),
     apiKey: userConfig.apiKey ?? process.env.API_KEY,
+    apiKeys: userConfig.apiKeys ?? parseApiKeysEnv(process.env.API_KEYS),
+    jwtSecret: userConfig.jwtSecret ?? process.env.JWT_SECRET,
+    rateLimitPerMin:
+      userConfig.rateLimitPerMin ?? parseIntWithDefault(process.env.RATE_LIMIT_PER_MIN, 0, 0),
     headless: userConfig.headless ?? process.env.HEADLESS !== 'false',
     stealth: userConfig.stealth ?? process.env.STEALTH !== 'false',
     userDataDirBase: userConfig.userDataDirBase ?? process.env.USER_DATA_DIR_BASE,
@@ -43,5 +76,9 @@ export function resolveGridConfig(userConfig: Partial<GridConfig> = {}): Resolve
       parseIntWithDefault(process.env.WATCHDOG_INTERVAL_MS, 10000, 500),
     logLevel: userConfig.logLevel ?? resolveLogLevel(),
     logFormat: userConfig.logFormat ?? resolveLogFormat(),
+    proxyPool: userConfig.proxyPool ?? parseProxyPoolEnv(process.env.PROXY_POOL),
+    proxyRotation: userConfig.proxyRotation ?? parseProxyRotation(process.env.PROXY_ROTATION),
+    autoRecord: userConfig.autoRecord ?? process.env.AUTO_RECORD === 'true',
+    recordHar: userConfig.recordHar ?? process.env.RECORD_HAR !== 'false',
   };
 }
