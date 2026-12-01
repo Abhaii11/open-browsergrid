@@ -60,7 +60,7 @@
   "author": "Abhaii11",
   "license": "MIT",
   "dependencies": {
-    "ws": "^8.18.0"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
