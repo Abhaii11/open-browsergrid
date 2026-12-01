@@ -8,11 +8,17 @@ import type { GridConfig } from './types.js';
 
 export * from './types.js';
 export * from './config.js';
+export * from './auth.js';
+export * from './proxy.js';
+export * from './har.js';
+export * from './metrics.js';
 export * from './logger.js';
 export * from './server.js';
 export * from './sessionManager.js';
 export * from './browserLauncher.js';
 export * from './cdpProxy.js';
+export * from './cdpClient.js';
+export * from './openapi.js';
 export * from './stealth.js';
 
 export function runServer(userConfig: Partial<GridConfig> = {}) {
