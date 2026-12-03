@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-03
+
+### Fixed
+- Align `0.2.1` release tag with `package.json`, Helm chart, OpenAPI spec, and `cross-spawn` advisory fix (`GHSA-ghv9-86vm-4v8m`)
+
 ## [0.2.0] - 2026-12-03
 
 ### Added
