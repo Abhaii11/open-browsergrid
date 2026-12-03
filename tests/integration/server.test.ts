@@ -69,7 +69,7 @@ test('OpenBrowserGrid HTTP Server Endpoints, Stealth Options & Persistent Profil
       assert.strictEqual(res.status, 200);
       const data = (await res.json()) as Record<string, unknown>;
       assert.strictEqual(data.status, 'ok');
-      assert.strictEqual(data.version, '0.2.0');
+      assert.strictEqual(data.version, '0.2.1');
       assert.strictEqual(data.maxSessions, 1);
       assert.strictEqual(data.activeSessions, 0);
       assert.strictEqual(data.queuedRequests, 0);
