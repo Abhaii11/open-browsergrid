@@ -9,7 +9,7 @@ export function getOpenApiSpec(port: number): object {
     openapi: '3.1.0',
     info: {
       title: 'OpenBrowserGrid API',
-      version: '0.1.0',
+      version: '0.2.0',
       description:
         'Self-hosted cloud browser infrastructure for AI agents and automation. ' +
         'Open-source alternative to Browserbase, Browserless, and Steel.',
@@ -32,7 +32,7 @@ export function getOpenApiSpec(port: number): object {
           type: 'object',
           properties: {
             status: { type: 'string', example: 'ok' },
-            version: { type: 'string', example: '0.1.0' },
+            version: { type: 'string', example: '0.2.0' },
             activeSessions: { type: 'integer' },
             launchingSessions: { type: 'integer' },
             queuedRequests: { type: 'integer' },

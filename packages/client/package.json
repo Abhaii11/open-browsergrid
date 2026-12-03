@@ -1,6 +1,6 @@
 {
   "name": "@open-browsergrid/client",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Typed TypeScript/JavaScript client for the OpenBrowserGrid REST API",
   "type": "module",
   "main": "./dist/index.js",

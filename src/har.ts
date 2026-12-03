@@ -163,7 +163,7 @@ export class HarRecorder implements HarRecorderLike {
     return {
       log: {
         version: '1.2',
-        creator: { name: 'OpenBrowserGrid', version: '0.1.0' },
+        creator: { name: 'OpenBrowserGrid', version: '0.2.0' },
         entries: harEntries,
       },
     };
