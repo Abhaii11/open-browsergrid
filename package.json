@@ -1,6 +1,6 @@
 {
   "name": "open-browsergrid",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "High-performance, self-hosted headless browser infrastructure for AI agents and automation. Open-source alternative to Browserbase, Browserless, and Steel.",
   "type": "module",
   "main": "dist/index.js",

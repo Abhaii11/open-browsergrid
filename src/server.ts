@@ -359,7 +359,7 @@ export function createGridServer(userConfig: GridConfig, deps: GridServerDeps = 
       const stats = sessionManager.getStats();
       sendJson(res, 200, {
         status: 'ok',
-        version: '0.1.0',
+        version: '0.2.0',
         ...stats,
         uptime: process.uptime(),
       });

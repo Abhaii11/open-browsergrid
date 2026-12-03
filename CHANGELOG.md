@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-03
+
 ### Added
 - Documentation site under `docs/` (`getting-started.md`, `configuration.md`, `api-reference.md`, `deployment.md`, `integrations.md`, `faq.md`), launch kit (`docs/launch/`), and Puppeteer / Crawl4AI / Stagehand examples in `examples/`
 - Per-session HTTP/SOCKS5 proxy configuration and rotating `ProxyPool` (`round-robin` / `random`) with upstream CDP `Fetch.authRequired` credential handling
