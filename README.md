@@ -25,6 +25,10 @@
 [Connect Examples](#-connect-examples) •
 [Architecture](#-architecture)
 
+<br>
+
+<img src="assets/demo.gif" alt="OpenBrowserGrid Live Dashboard Demo" width="840" />
+
 ---
 
 </div>
