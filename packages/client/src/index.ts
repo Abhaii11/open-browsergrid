@@ -313,6 +313,29 @@ export class BrowserGridClient {
     );
   }
 
+  /** Get a token-efficient accessibility tree snapshot of the current page. */
+  async a11y(sessionId: string): Promise<{
+    sessionId: string;
+    url?: string;
+    title?: string;
+    nodeCount: number;
+    text: string;
+    nodes: Array<{ index: number; role: string; name: string; value?: string }>;
+  }> {
+    return this.request('GET', `/api/sessions/${encodeURIComponent(sessionId)}/a11y`);
+  }
+
+  /** One-shot scrape a URL into an accessibility tree, text, HTML, or PNG screenshot. */
+  async scrape(options: {
+    url: string;
+    format?: 'a11y' | 'html' | 'text' | 'screenshot';
+    waitMs?: number;
+    proxy?: string | ProxyConfig;
+    stealth?: StealthOptions;
+  }): Promise<{ url: string; format: string; data: unknown; durationMs: number }> {
+    return this.request('POST', '/api/scrape', options);
+  }
+
   /** Download the HAR 1.2 network archive recorded for a session. */
   async har(sessionId: string): Promise<Record<string, unknown>> {
     return this.request<Record<string, unknown>>(

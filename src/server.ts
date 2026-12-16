@@ -1,6 +1,7 @@
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer } from 'ws';
+import { formatAccessibilityTree, type RawAXNode } from './a11y.js';
 import {
   authenticateToken,
   extractBearerToken,
@@ -430,6 +431,117 @@ export function createGridServer(userConfig: GridConfig, deps: GridServerDeps = 
       return;
     }
 
+    if (pathname === '/api/scrape' && req.method === 'POST') {
+      const startedAt = Date.now();
+      let body: Record<string, unknown>;
+      try {
+        body = await readJsonBody(req);
+      } catch (err: unknown) {
+        sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+        return;
+      }
+
+      if (typeof body.url !== 'string' || !body.url.trim()) {
+        sendJson(res, 400, { error: 'Field "url" is required and must be a URL string' });
+        return;
+      }
+
+      let targetUrl: URL;
+      try {
+        targetUrl = new URL(body.url.trim());
+      } catch {
+        sendJson(res, 400, { error: 'Field "url" must be a valid URL' });
+        return;
+      }
+      if (targetUrl.protocol !== 'http:' && targetUrl.protocol !== 'https:') {
+        sendJson(res, 400, { error: 'Field "url" must use http:// or https://' });
+        return;
+      }
+
+      const format = typeof body.format === 'string' ? body.format : 'a11y';
+      if (!new Set(['a11y', 'html', 'text', 'screenshot']).has(format)) {
+        sendJson(res, 400, {
+          error: 'Field "format" must be one of a11y | html | text | screenshot',
+        });
+        return;
+      }
+
+      const waitMs =
+        typeof body.waitMs === 'number' && Number.isFinite(body.waitMs)
+          ? Math.max(0, Math.min(Math.floor(body.waitMs), 10_000))
+          : 1500;
+
+      let options: CreateSessionOptions;
+      try {
+        options = parseSessionOptionsFromBody(body);
+        options.ownerId = authIdentity.tenantId;
+      } catch (err: unknown) {
+        sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+        return;
+      }
+
+      let tempSessionId: string | undefined;
+      try {
+        const session = await sessionManager.createSession(options, authIdentity.maxSessions);
+        tempSessionId = session.id;
+        const debuggerUrl = await getDebuggerUrl(session.cdpPort);
+        await sendCdpCommand(debuggerUrl, 'Page.enable', {});
+        await sendCdpCommand(debuggerUrl, 'Page.navigate', { url: targetUrl.toString() });
+        if (waitMs > 0) {
+          await new Promise((r) => setTimeout(r, waitMs));
+        }
+
+        let data: unknown;
+        if (format === 'screenshot') {
+          const shot = (await sendCdpCommand(debuggerUrl, 'Page.captureScreenshot', {
+            format: 'png',
+            fromSurface: true,
+          })) as { data: string };
+          data = shot.data;
+        } else if (format === 'html') {
+          const evalRes = (await sendCdpCommand(debuggerUrl, 'Runtime.evaluate', {
+            expression: 'document.documentElement.outerHTML',
+            returnByValue: true,
+          })) as { result?: { value?: string } };
+          data = evalRes.result?.value ?? '';
+        } else if (format === 'text') {
+          const evalRes = (await sendCdpCommand(debuggerUrl, 'Runtime.evaluate', {
+            expression: 'document.body?.innerText || ""',
+            returnByValue: true,
+          })) as { result?: { value?: string } };
+          data = evalRes.result?.value ?? '';
+        } else {
+          const axRes = (await sendCdpCommand(debuggerUrl, 'Accessibility.getFullAXTree', {})) as {
+            nodes?: RawAXNode[];
+          };
+          data = formatAccessibilityTree(axRes.nodes ?? []);
+        }
+
+        sendJson(res, 200, {
+          url: targetUrl.toString(),
+          format,
+          data,
+          durationMs: Date.now() - startedAt,
+        });
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (err instanceof QueueFullError || err instanceof TenantSessionLimitError) {
+          sendJson(res, 429, { error: message });
+        } else if (err instanceof QueueTimeoutError) {
+          sendJson(res, 503, { error: message });
+        } else {
+          sendJson(res, 502, { error: `Scrape failed: ${message}` });
+        }
+      } finally {
+        if (tempSessionId) {
+          await sessionManager.closeSession(tempSessionId).catch(() => {
+            /* ignore cleanup failure */
+          });
+        }
+      }
+      return;
+    }
+
     if (pathname.startsWith('/api/sessions/')) {
       const afterPrefix = pathname.slice('/api/sessions/'.length);
       const sessionId = afterPrefix.split('/')[0];
@@ -515,6 +627,46 @@ export function createGridServer(userConfig: GridConfig, deps: GridServerDeps = 
           const message = err instanceof Error ? err.message : String(err);
           logger.warn('CDP execute failed', { sessionId, method: body.method, err });
           sendJson(res, 503, { error: `CDP execute failed: ${message}` });
+        }
+        return;
+      }
+
+      // GET /api/sessions/:id/a11y — token-efficient accessibility tree
+      if (subpath === '/a11y' && req.method === 'GET') {
+        const session = sessionManager.getSession(sessionId);
+        if (!session) {
+          sendJson(res, 404, { error: `Session ${sessionId} not found` });
+          return;
+        }
+        if (session.status !== 'ready' && session.status !== 'active') {
+          sendJson(res, 503, {
+            error: `Session ${sessionId} is not ready (status: ${session.status})`,
+          });
+          return;
+        }
+        try {
+          const debuggerUrl = await getDebuggerUrl(session.cdpPort);
+          const axRes = (await sendCdpCommand(debuggerUrl, 'Accessibility.getFullAXTree', {})) as {
+            nodes?: RawAXNode[];
+          };
+          const formatted = formatAccessibilityTree(axRes.nodes ?? []);
+          if (parsed.searchParams.get('format') === 'text') {
+            res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+            res.end(formatted.text);
+            return;
+          }
+          sendJson(res, 200, {
+            sessionId: session.id,
+            url: session.url,
+            title: session.title,
+            nodeCount: formatted.nodes.length,
+            text: formatted.text,
+            nodes: formatted.nodes,
+          });
+        } catch (err: unknown) {
+          const message = err instanceof Error ? err.message : String(err);
+          logger.warn('Accessibility tree fetch failed', { sessionId, err });
+          sendJson(res, 503, { error: `Accessibility tree failed: ${message}` });
         }
         return;
       }

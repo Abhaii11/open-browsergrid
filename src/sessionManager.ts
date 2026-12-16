@@ -10,6 +10,7 @@ import {
   validateSessionId,
   type SessionLauncher,
 } from './browserLauncher.js';
+import { getDebuggerUrl, sendCdpCommand } from './cdpClient.js';
 import { createClientMessageBuffer, setupCdpProxy } from './cdpProxy.js';
 import { resolveGridConfig } from './config.js';
 import { HarRecorder } from './har.js';
@@ -459,6 +460,50 @@ export class SessionManager {
     return true;
   }
 
+  public async dispatchInput(
+    sessionId: string,
+    event:
+      | { kind: 'click'; x: number; y: number }
+      | { kind: 'type'; text: string }
+      | { kind: 'keydown'; key: string }
+  ): Promise<void> {
+    const session = this.sessions.get(sessionId);
+    if (!session || (session.status !== 'ready' && session.status !== 'active')) {
+      return;
+    }
+
+    const debuggerUrl = await getDebuggerUrl(session.cdpPort);
+    if (event.kind === 'click') {
+      const x = Math.max(0, Math.round(event.x));
+      const y = Math.max(0, Math.round(event.y));
+      await sendCdpCommand(debuggerUrl, 'Input.dispatchMouseEvent', {
+        type: 'mousePressed',
+        x,
+        y,
+        button: 'left',
+        clickCount: 1,
+      });
+      await sendCdpCommand(debuggerUrl, 'Input.dispatchMouseEvent', {
+        type: 'mouseReleased',
+        x,
+        y,
+        button: 'left',
+        clickCount: 1,
+      });
+    } else if (event.kind === 'type' && event.text) {
+      await sendCdpCommand(debuggerUrl, 'Input.insertText', { text: event.text });
+    } else if (event.kind === 'keydown' && event.key) {
+      await sendCdpCommand(debuggerUrl, 'Input.dispatchKeyEvent', {
+        type: 'rawKeyDown',
+        key: event.key,
+      });
+      await sendCdpCommand(debuggerUrl, 'Input.dispatchKeyEvent', {
+        type: 'keyUp',
+        key: event.key,
+      });
+    }
+  }
+
   public registerDashboardSubscriber(ws: WebSocket): void {
     this.dashboardSubscribers.add(ws);
     ws.send(
@@ -467,6 +512,29 @@ export class SessionManager {
         sessions: this.getSummaries(),
       })
     );
+
+    ws.on('message', (raw) => {
+      try {
+        const msg = JSON.parse(raw.toString()) as {
+          type?: string;
+          sessionId?: string;
+          event?:
+            | { kind: 'click'; x: number; y: number }
+            | { kind: 'type'; text: string }
+            | { kind: 'keydown'; key: string };
+        };
+        if (msg.type === 'input' && msg.sessionId && msg.event) {
+          void this.dispatchInput(msg.sessionId, msg.event).catch((err) => {
+            this.logger.debug('Dashboard input dispatch failed', {
+              sessionId: msg.sessionId,
+              err,
+            });
+          });
+        }
+      } catch {
+        // Ignore malformed dashboard control messages
+      }
+    });
 
     ws.on('close', () => {
       this.dashboardSubscribers.delete(ws);
