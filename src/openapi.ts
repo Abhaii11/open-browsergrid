@@ -316,6 +316,45 @@ export function getOpenApiSpec(port: number): object {
           },
         },
       },
+      '/api/scrape': {
+        post: {
+          tags: ['sessions'],
+          summary: 'One-shot browse and scrape URL (a11y tree, html, text, or screenshot)',
+          security: [{ bearerAuth: [] }, { apiKeyHeader: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['url'],
+                  properties: {
+                    url: { type: 'string' },
+                    format: { type: 'string', enum: ['a11y', 'html', 'text', 'screenshot'] },
+                    waitMs: { type: 'integer', minimum: 0, maximum: 10000 },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '200': { description: 'Scraped output' },
+            '400': { description: 'Invalid request' },
+          },
+        },
+      },
+      '/api/sessions/{id}/a11y': {
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        get: {
+          tags: ['sessions'],
+          summary: 'Get token-efficient accessibility tree for the current page',
+          security: [{ bearerAuth: [] }, { apiKeyHeader: [] }],
+          responses: {
+            '200': { description: 'Accessibility tree JSON or plain text (?format=text)' },
+            '404': { description: 'Session not found' },
+          },
+        },
+      },
       '/api/sessions/{id}/har': {
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
         get: {

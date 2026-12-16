@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "open-browsergrid"
+version = "0.2.1"
+description = "Zero-dependency Python client for the OpenBrowserGrid REST API"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Abhaii11" }]
+keywords = ["browser", "cdp", "headless", "ai-agents", "playwright", "browser-use"]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/Abhaii11/open-browsergrid"

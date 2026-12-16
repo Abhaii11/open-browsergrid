@@ -330,9 +330,12 @@ export function getDashboardHtml(port: number): string {
             <strong id="active-session-title">No session selected</strong>
             <span class="screencast-url" id="active-session-url">about:blank</span>
           </div>
-          <button id="terminate-btn" class="btn btn-danger" style="display: none;" onclick="terminateCurrentSession()">Terminate</button>
+          <div style="display: flex; align-items: center; gap: 0.5rem;">
+            <button id="take-control-btn" class="btn btn-outline" style="display: none;" onclick="toggleInteractive()">Take Control</button>
+            <button id="terminate-btn" class="btn btn-danger" style="display: none;" onclick="terminateCurrentSession()">Terminate</button>
+          </div>
         </div>
-        <img id="screencast-img" class="screen-img" style="display: none;" />
+        <img id="screencast-img" class="screen-img" tabindex="0" style="display: none; outline: none;" />
         <div class="empty-state" id="screencast-empty">
           <div style="font-size: 2rem; margin-bottom: 0.5rem;">🖥️</div>
           <div>Connect an agent or Playwright script to watch live</div>
@@ -354,6 +357,8 @@ export function getDashboardHtml(port: number): string {
   <script>
     let activeSessionId = null;
     let sessions = [];
+    let dashboardWs = null;
+    let interactiveMode = false;
     const port = ${port};
     const wsUrl = (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/dashboard/ws';
 
@@ -432,6 +437,7 @@ await browser.close();\`
     // Connect WebSocket to receive live state and frame streaming
     function connectWs() {
       const socket = new WebSocket(wsUrl);
+      dashboardWs = socket;
 
       socket.onmessage = (event) => {
         const data = JSON.parse(event.data);
@@ -507,19 +513,54 @@ await browser.close();\`
       const titleEl = document.getElementById('active-session-title');
       const urlEl = document.getElementById('active-session-url');
       const btn = document.getElementById('terminate-btn');
+      const ctrlBtn = document.getElementById('take-control-btn');
 
       if (session) {
         titleEl.textContent = 'Session ' + session.id + ' (' + (session.title || 'Loading...') + ')';
         urlEl.textContent = session.url || 'about:blank';
         btn.style.display = 'block';
+        ctrlBtn.style.display = 'block';
       } else {
         titleEl.textContent = 'No session selected';
         urlEl.textContent = 'about:blank';
         btn.style.display = 'none';
+        ctrlBtn.style.display = 'none';
+        interactiveMode = false;
+        ctrlBtn.textContent = 'Take Control';
         document.getElementById('screencast-img').style.display = 'none';
         document.getElementById('screencast-empty').style.display = 'block';
       }
     }
+
+    function toggleInteractive() {
+      interactiveMode = !interactiveMode;
+      const ctrlBtn = document.getElementById('take-control-btn');
+      const img = document.getElementById('screencast-img');
+      ctrlBtn.textContent = interactiveMode ? 'Release Control' : 'Take Control';
+      img.style.cursor = interactiveMode ? 'crosshair' : 'default';
+      if (interactiveMode) img.focus();
+    }
+
+    (function attachInteractiveHandlers() {
+      const img = document.getElementById('screencast-img');
+      img.addEventListener('click', (e) => {
+        if (!interactiveMode || !activeSessionId || !dashboardWs || dashboardWs.readyState !== 1) return;
+        const rect = img.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const scaleX = (img.naturalWidth || rect.width) / rect.width;
+        const scaleY = (img.naturalHeight || rect.height) / rect.height;
+        const x = Math.round((e.clientX - rect.left) * scaleX);
+        const y = Math.round((e.clientY - rect.top) * scaleY);
+        dashboardWs.send(JSON.stringify({ type: 'input', sessionId: activeSessionId, event: { kind: 'click', x, y } }));
+        img.focus();
+      });
+      img.addEventListener('keydown', (e) => {
+        if (!interactiveMode || !activeSessionId || !dashboardWs || dashboardWs.readyState !== 1) return;
+        e.preventDefault();
+        const event = e.key.length === 1 ? { kind: 'type', text: e.key } : { kind: 'keydown', key: e.key };
+        dashboardWs.send(JSON.stringify({ type: 'input', sessionId: activeSessionId, event }));
+      });
+    })();
 
     async function createNewSession() {
       const res = await fetch('/api/sessions', { method: 'POST' });
