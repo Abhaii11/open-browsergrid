@@ -18,7 +18,7 @@ class MockHandler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
-            self.wfile.write(json.dumps({"status": "ok", "version": "0.2.1"}).encode())
+            self.wfile.write(json.dumps({"status": "ok", "version": "0.3.0"}).encode())
             return
         if self.path == "/api/sessions/s1/a11y":
             if self.headers.get("Authorization") != "Bearer test-secret":

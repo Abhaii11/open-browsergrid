@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-17
+
+### Added
+- `POST /api/scrape` one-shot scrape endpoint (`a11y`, `html`, `text`, `screenshot`) with automatic temporary session cleanup
+- `GET /api/sessions/:id/a11y` token-efficient accessibility tree endpoint (`src/a11y.ts`) and `a11y()` / `scrape()` on `@open-browsergrid/client`
+- Interactive dashboard **Take Control** mode forwarding mouse clicks and keyboard input over `/dashboard/ws` to CDP
+- Zero-dependency Python SDK (`packages/python-client/`, `open-browsergrid` package)
+- Live dashboard demo GIF (`assets/demo.gif`) embedded in `README.md`
+
+### Changed
+- Publish multi-arch GHCR Docker images weekly (`0 3 * * 0`) and on `v*` release tags instead of every `main` merge (`docker.yml`)
+
 ## [0.2.1] - 2026-12-03
 
 ### Fixed

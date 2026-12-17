@@ -58,7 +58,7 @@ export function runServer(userConfig: Partial<GridConfig> = {}) {
 
     console.log(`
 ┌────────────────────────────────────────────────────────┐
-│               ⚡ OpenBrowserGrid v0.2.1                │
+│               ⚡ OpenBrowserGrid v0.3.0                │
 │       Self-Hosted Cloud Browser Infrastructure         │
 └────────────────────────────────────────────────────────┘
 
