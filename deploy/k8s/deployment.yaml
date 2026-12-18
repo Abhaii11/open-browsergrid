@@ -18,9 +18,27 @@ spec:
         prometheus.io/port: '3000'
         prometheus.io/path: '/metrics'
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: open-browsergrid
-          image: ghcr.io/abhaii11/open-browsergrid:latest
+          image: ghcr.io/abhaii11/open-browsergrid:0.3.0
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
           ports:
             - containerPort: 3000
               name: http
@@ -55,10 +73,14 @@ spec:
           volumeMounts:
             - name: profiles
               mountPath: /data/profiles
+            - name: tmp
+              mountPath: /tmp
             - name: dshm
               mountPath: /dev/shm
       volumes:
         - name: profiles
+          emptyDir: {}
+        - name: tmp
           emptyDir: {}
         - name: dshm
           emptyDir:
