@@ -156,6 +156,31 @@ await page.goto('https://example.com');
 await browser.close();
 ```
 
+### 4. MCP Server (Claude Desktop, Cursor, Antigravity)
+
+Run OpenBrowserGrid's built-in stdio MCP server (`browsergrid mcp`) so any AI IDE or agent can call `browser_scrape`, `browser_a11y`, `browser_screenshot`, `browser_navigate`, and `browser_execute`:
+
+```json
+{
+  "mcpServers": {
+    "open-browsergrid": {
+      "command": "browsergrid",
+      "args": ["mcp", "--url", "http://localhost:3000"]
+    }
+  }
+}
+```
+
+### 5. One-Shot AI Scrape API (`POST /api/scrape`)
+
+```bash
+curl -X POST http://localhost:3000/api/scrape \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://example.com", "format": "a11y"}'
+```
+
+Returns a compact, token-efficient accessibility tree (`[1] heading "Example Domain"`) and cleans up the browser automatically. Also available via the TypeScript (`@open-browsergrid/client`) and zero-dependency Python (`packages/python-client`) SDKs.
+
 ---
 
 ## 📊 Comparison
@@ -206,12 +231,16 @@ await browser.close();
 - [x] Bidirectional CDP WebSocket Proxy
 - [x] Anti-detection stealth evasion injection (WebGL, Canvas, AudioContext, Client Hints, timezone/locale)
 - [x] Persistent browser profiles (`profileId`) & profile management API
-- [x] Live web dashboard with real-time screencast canvas, light/dark toggle & mobile layout
-- [x] REST API (`/api/sessions/:id/screenshot`, `/execute`, `/har`, `/recording`, `/openapi.json`), CLI (`status`, `screenshot`, `logs`), & `@open-browsergrid/client` SDK
+- [x] Live web dashboard with real-time screencast canvas, light/dark toggle, mobile layout, & interactive **Take Control** takeover
+- [x] REST API (`/api/scrape`, `/api/sessions/:id/a11y`, `/screenshot`, `/execute`, `/har`, `/recording`, `/openapi.json`), CLI (`mcp`, `status`, `screenshot`, `logs`), TypeScript SDK (`@open-browsergrid/client`), & zero-dep Python SDK
+- [x] Built-in MCP server (`browsergrid mcp`) for Claude Desktop, Cursor, and Antigravity
 - [x] Multi-tenant API keys, HS256 JWT auth, token-bucket rate limiting, & proxy rotation with upstream auth
 - [x] Prometheus `/metrics`, Kubernetes `/ready` probe, Helm chart (`deploy/helm/`), & Grafana dashboard (`deploy/grafana/`)
 - [x] Docker & Docker Compose setup
-- [ ] Token-efficient DOM accessibility tree extractor for LLMs
+
+---
+
+> ⭐ **If OpenBrowserGrid saves you from SaaS browser fees, give the repo a star!**
 
 ---
 

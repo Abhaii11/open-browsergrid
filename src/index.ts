@@ -20,6 +20,7 @@ export * from './browserLauncher.js';
 export * from './cdpProxy.js';
 export * from './cdpClient.js';
 export * from './openapi.js';
+export * from './mcp.js';
 export * from './stealth.js';
 
 export function runServer(userConfig: Partial<GridConfig> = {}) {
