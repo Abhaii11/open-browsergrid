@@ -323,6 +323,7 @@ OpenBrowserGrid CLI
 
 Usage:
   browsergrid [options]                 Start the server
+  browsergrid mcp [--url <host>]        Start stdio MCP server for AI IDEs
   browsergrid status [--url <host>]     Show running sessions
   browsergrid screenshot <id> [opts]    Capture a session screenshot
   browsergrid logs <id> [--url <host>]  Stream browser console logs
@@ -352,7 +353,19 @@ logs Options:
 const args = process.argv.slice(2);
 const subcommand = args[0];
 
-if (subcommand === 'status') {
+if (subcommand === 'mcp') {
+  void (async () => {
+    let baseUrl = process.env.BROWSERGRID_URL || 'http://localhost:3000';
+    let apiKey = process.env.BROWSERGRID_API_KEY || process.env.API_KEY;
+    const mcpArgs = args.slice(1);
+    for (let i = 0; i < mcpArgs.length; i++) {
+      if (mcpArgs[i] === '--url' || mcpArgs[i] === '-u') baseUrl = mcpArgs[++i] ?? baseUrl;
+      else if (mcpArgs[i] === '--api-key' || mcpArgs[i] === '--token') apiKey = mcpArgs[++i];
+    }
+    const { startMcpStdioServer } = await import('./mcp.js');
+    startMcpStdioServer({ baseUrl, apiKey });
+  })();
+} else if (subcommand === 'status') {
   void cmdStatus(args.slice(1));
 } else if (subcommand === 'screenshot') {
   void cmdScreenshot(args.slice(1));
