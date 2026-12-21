@@ -27,7 +27,7 @@ function httpGet(url: string): Promise<{ status: number; body: string }> {
 function httpPost(
   url: string,
   body: string,
-  extraHeaders: Record<string, string> = {},
+  extraHeaders: Record<string, string> = {}
 ): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
     const parsed = new URL(url);
@@ -409,7 +409,9 @@ if (subcommand === 'mcp') {
     const scrapeArgs = args.slice(1);
     const targetUrl = scrapeArgs[0];
     if (!targetUrl || targetUrl.startsWith('-')) {
-      console.error('Usage: browsergrid scrape <url> [--format a11y|text|html|screenshot] [--out <file>] [--url <host>] [--api-key <key>]');
+      console.error(
+        'Usage: browsergrid scrape <url> [--format a11y|text|html|screenshot] [--out <file>] [--url <host>] [--api-key <key>]'
+      );
       process.exit(1);
     }
     let format = 'a11y';
@@ -432,7 +434,7 @@ if (subcommand === 'mcp') {
     const res = await httpPost(
       `${baseUrl.replace(/\/+$/, '')}/api/scrape`,
       JSON.stringify({ url: targetUrl, format }),
-      headers,
+      headers
     );
     if (res.status < 200 || res.status >= 300) {
       console.error(`Scrape failed (HTTP ${res.status}): ${res.body}`);
