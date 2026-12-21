@@ -130,10 +130,13 @@ function printSessionTable(sessions: SessionSummary[]): void {
 
 async function cmdStatus(argv: string[]): Promise<void> {
   let baseUrl = 'http://localhost:3000';
+  let asJson = false;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--url' || argv[i] === '-u') baseUrl = argv[++i] ?? baseUrl;
+    else if (argv[i] === '--json') asJson = true;
   }
-  const url = `${baseUrl.replace(/\/$/, '')}/api/sessions`;
+  const base = baseUrl.replace(/\/$/, '');
+  const url = `${base}/api/sessions`;
   let res: { status: number; body: string };
   try {
     res = await httpGet(url);
@@ -148,6 +151,25 @@ async function cmdStatus(argv: string[]): Promise<void> {
     process.exit(1);
   }
   const sessions: SessionSummary[] = JSON.parse(res.body) as SessionSummary[];
+  if (asJson) {
+    const healthUrl = `${base}/health`;
+    let healthRes: { status: number; body: string };
+    try {
+      healthRes = await httpGet(healthUrl);
+    } catch (err) {
+      console.error(
+        `${RED}Error: could not reach ${healthUrl} — ${err instanceof Error ? err.message : String(err)}${RESET}`
+      );
+      process.exit(1);
+    }
+    if (healthRes.status !== 200) {
+      console.error(`${RED}Server returned HTTP ${healthRes.status}: ${healthRes.body}${RESET}`);
+      process.exit(1);
+    }
+    const health: unknown = JSON.parse(healthRes.body);
+    console.log(JSON.stringify({ health, sessions }, null, 2));
+    return;
+  }
   printSessionTable(sessions);
 }
 
@@ -324,7 +346,7 @@ OpenBrowserGrid CLI
 Usage:
   browsergrid [options]                 Start the server
   browsergrid mcp [--url <host>]        Start stdio MCP server for AI IDEs
-  browsergrid status [--url <host>]     Show running sessions
+  browsergrid status [--url <host>] [--json]  Show running sessions (or JSON health + sessions)
   browsergrid screenshot <id> [opts]    Capture a session screenshot
   browsergrid logs <id> [--url <host>]  Stream browser console logs
 
