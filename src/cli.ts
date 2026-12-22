@@ -372,6 +372,7 @@ Server Options:
   --api-key <string>          Require API key / bearer token for connections
   --headful                   Run browser in visible (non-headless) mode
   --no-stealth                Disable anti-detection patches
+  -v, --version               Print the CLI version and exit
 
 screenshot Options:
   -o, --output <file.png>     Output file path (default: screenshot-<id>-<ts>.png)
@@ -389,6 +390,13 @@ logs Options:
 
 const args = process.argv.slice(2);
 const subcommand = args[0];
+
+if (args.includes('--version') || args.includes('-v')) {
+  const pkgPath = new URL('../package.json', import.meta.url);
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as { version?: string };
+  console.log(pkg.version ?? 'unknown');
+  process.exit(0);
+}
 
 if (subcommand === 'mcp') {
   void (async () => {
