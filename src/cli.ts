@@ -24,7 +24,11 @@ function httpGet(url: string): Promise<{ status: number; body: string }> {
   });
 }
 
-function httpPost(url: string, body: string): Promise<{ status: number; body: string }> {
+function httpPost(
+  url: string,
+  body: string,
+  extraHeaders: Record<string, string> = {}
+): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
     const parsed = new URL(url);
     const opts: http.RequestOptions = {
@@ -32,7 +36,11 @@ function httpPost(url: string, body: string): Promise<{ status: number; body: st
       port: parsed.port,
       path: parsed.pathname + parsed.search,
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(body),
+        ...extraHeaders,
+      },
     };
     const req = http.request(opts, (res) => {
       const chunks: Buffer[] = [];
@@ -42,7 +50,7 @@ function httpPost(url: string, body: string): Promise<{ status: number; body: st
       );
     });
     req.on('error', reject);
-    req.setTimeout(10000, () => req.destroy(new Error('Request timed out')));
+    req.setTimeout(30000, () => req.destroy(new Error('Request timed out')));
     req.end(body);
   });
 }
@@ -347,6 +355,7 @@ Usage:
   browsergrid [options]                 Start the server
   browsergrid mcp [--url <host>]        Start stdio MCP server for AI IDEs
   browsergrid status [--url <host>] [--json]  Show running sessions (or JSON health + sessions)
+  browsergrid scrape <url> [opts]       Scrape a page via POST /api/scrape
   browsergrid screenshot <id> [opts]    Capture a session screenshot
   browsergrid logs <id> [--url <host>]  Stream browser console logs
 
@@ -368,6 +377,12 @@ Server Options:
 screenshot Options:
   -o, --output <file.png>     Output file path (default: screenshot-<id>-<ts>.png)
   -u, --url <host>            Server base URL (default: http://localhost:3000)
+
+scrape Options:
+  -f, --format <fmt>          Output format: a11y | text | html | screenshot (default: a11y)
+  -o, --out <file>            Output file path (defaults to scrape-<ts>.png for screenshot)
+  -u, --url <host>            Server base URL (default: http://localhost:3000)
+  --api-key <key>             Optional API key / bearer token
 
 logs Options:
   -u, --url <host>            Server base URL (default: http://localhost:3000)
@@ -397,6 +412,58 @@ if (subcommand === 'mcp') {
   })();
 } else if (subcommand === 'status') {
   void cmdStatus(args.slice(1));
+} else if (subcommand === 'scrape') {
+  void (async () => {
+    const scrapeArgs = args.slice(1);
+    const targetUrl = scrapeArgs[0];
+    if (!targetUrl || targetUrl.startsWith('-')) {
+      console.error(
+        'Usage: browsergrid scrape <url> [--format a11y|text|html|screenshot] [--out <file>] [--url <host>] [--api-key <key>]'
+      );
+      process.exit(1);
+    }
+    let format = 'a11y';
+    let outFile: string | undefined;
+    let baseUrl = process.env.BROWSERGRID_URL || 'http://localhost:3000';
+    let apiKey = process.env.BROWSERGRID_API_KEY || process.env.API_KEY;
+    for (let i = 1; i < scrapeArgs.length; i++) {
+      const a = scrapeArgs[i];
+      if (a === '--format' || a === '-f') format = scrapeArgs[++i] ?? format;
+      else if (a === '--out' || a === '-o' || a === '--output') outFile = scrapeArgs[++i];
+      else if (a === '--url' || a === '-u') baseUrl = scrapeArgs[++i] ?? baseUrl;
+      else if (a === '--api-key' || a === '--token') apiKey = scrapeArgs[++i];
+    }
+    if (!['a11y', 'text', 'html', 'screenshot'].includes(format)) {
+      console.error(`Invalid --format "${format}": expected a11y, text, html, or screenshot`);
+      process.exit(1);
+    }
+    const headers: Record<string, string> = {};
+    if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+    const res = await httpPost(
+      `${baseUrl.replace(/\/+$/, '')}/api/scrape`,
+      JSON.stringify({ url: targetUrl, format }),
+      headers
+    );
+    if (res.status < 200 || res.status >= 300) {
+      console.error(`Scrape failed (HTTP ${res.status}): ${res.body}`);
+      process.exit(1);
+    }
+    const payload = JSON.parse(res.body) as { data?: string };
+    const data = payload.data ?? '';
+    if (format === 'screenshot') {
+      const dest = outFile || `scrape-${Date.now()}.png`;
+      fs.writeFileSync(dest, Buffer.from(data, 'base64'));
+      console.log(dest);
+    } else if (outFile) {
+      fs.writeFileSync(outFile, data, 'utf8');
+      console.log(outFile);
+    } else {
+      process.stdout.write(data.endsWith('\n') ? data : `${data}\n`);
+    }
+  })().catch((err: unknown) => {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exit(1);
+  });
 } else if (subcommand === 'screenshot') {
   void cmdScreenshot(args.slice(1));
 } else if (subcommand === 'logs') {
