@@ -2,7 +2,7 @@
 # Lightweight, containerized headless Chromium with stealth mode and web dashboard
 
 # Stage 1: Build TypeScript sources
-FROM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS builder
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS builder
 
 WORKDIR /app
 COPY package*.json ./
@@ -13,7 +13,7 @@ COPY src ./src
 RUN npm run build
 
 # Stage 2: Production runtime with Chromium
-FROM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     chromium \
